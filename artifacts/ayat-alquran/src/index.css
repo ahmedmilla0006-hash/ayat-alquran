@@ -50,6 +50,29 @@
   --sidebar-border: 164 19% 21%;
 }
 
+/* Dark-mode contrast only: preserve the original layout and palette. */
+.dark .hero-card,
+.dark .player-card {
+  color: hsl(42 50% 98%);
+}
+.dark .hero-card .hero-date,
+.dark .player-card .player-meta,
+.dark .player-card .player-ayah {
+  color: hsl(42 43% 92% / .78);
+}
+.dark .hero-card .hero-copy {
+  color: hsl(42 50% 95% / .86);
+}
+.dark .player-card .player-time {
+  color: hsl(42 43% 92% / .72);
+}
+.dark .quick-card .quick-label {
+  color: hsl(42 50% 98%);
+}
+.dark .quick-card .quick-meta {
+  color: hsl(42 32% 84% / .86);
+}
+
 * { box-sizing: border-box; }
 html { min-width: 320px; scroll-behavior: smooth; }
 body {
