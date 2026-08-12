@@ -44,6 +44,23 @@ function readList<T>(key: string): T[] {
   try { return JSON.parse(localStorage.getItem(key) || '[]') as T[]; } catch { return []; }
 }
 
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  const copied = document.execCommand('copy');
+  textarea.remove();
+  if (!copied) throw new Error('تعذر نسخ النص');
+}
+
 type AppContextValue = {
   prefs: Preferences;
   setPrefs: (value: Preferences | ((previous: Preferences) => Preferences)) => void;
@@ -170,14 +187,38 @@ function MushafIndex() {
 }
 
 function VerseActions({ surah, ayah, saved, onFavorite, onSavePosition }: { surah: Surah; ayah: Ayah; saved: boolean; onFavorite: () => void; onSavePosition: () => void }) {
-  const copy = async () => { await navigator.clipboard?.writeText(ayah.text); };
-  const share = async () => { if (navigator.share) await navigator.share({ title: `سورة ${surah.name}`, text: ayah.text }); else await copy(); };
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const flash = (message: string) => {
+    setFeedback(message);
+    window.setTimeout(() => setFeedback(null), 1600);
+  };
+  const copy = async () => {
+    try {
+      await copyText(ayah.text);
+      flash('تم نسخ الآية');
+    } catch {
+      flash('تعذر نسخ الآية');
+    }
+  };
+  const share = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `سورة ${surah.name} · الآية ${ayah.numberInSurah}`, text: ayah.text });
+        flash('تمت مشاركة الآية');
+      } else {
+        await copy();
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      flash('تعذرت مشاركة الآية');
+    }
+  };
   return <div className="verse-meta"><span className="verse-badge">{ayah.numberInSurah}</span><div className="verse-tools">
     <button type="button" className={`verse-tool ${saved ? 'saved' : ''}`} aria-label={saved ? 'حذف من المفضلة' : 'حفظ في المفضلة'} title={saved ? 'حذف من المفضلة' : 'حفظ في المفضلة'} onClick={onFavorite} data-testid={`button-favorite-ayah-${surah.number}-${ayah.numberInSurah}`}><Heart size={16} fill={saved ? 'currentColor' : 'none'} /></button>
     <button type="button" className="verse-tool" aria-label="نسخ الآية" title="نسخ الآية" onClick={copy} data-testid={`button-copy-ayah-${surah.number}-${ayah.numberInSurah}`}><Copy size={15} /></button>
     <button type="button" className="verse-tool" aria-label="مشاركة الآية" title="مشاركة الآية" onClick={share} data-testid={`button-share-ayah-${surah.number}-${ayah.numberInSurah}`}><Share2 size={15} /></button>
     <button type="button" className="verse-tool" aria-label="حفظ موضع القراءة" title="حفظ موضع القراءة" onClick={onSavePosition} data-testid={`button-save-position-${surah.number}-${ayah.numberInSurah}`}><BookMarked size={15} /></button>
-  </div></div>;
+  </div>{feedback && <span className="verse-feedback" role="status">{feedback}</span>}</div>;
 }
 
 function MushafReader() {
@@ -185,9 +226,13 @@ function MushafReader() {
   const id = Number(params.surahId);
   const { data: surah, isLoading, isError, refetch } = useSurah(Number.isFinite(id) ? id : null);
   const { prefs, setPrefs, favorites, setFavorites } = useAppState();
-  const [activeAyah, setActiveAyah] = useState<number | null>(null);
+  const [activeAyah, setActiveAyah] = useState<number | null>(
+    prefs.lastReading?.surahId === id ? prefs.lastReading.ayah : null,
+  );
   useEffect(() => {
     if (!surah) return;
+    const savedAyah = prefs.lastReading?.surahId === surah.number ? prefs.lastReading.ayah : 1;
+    setActiveAyah(Math.min(savedAyah, surah.numberOfAyahs));
     setPrefs((previous) => ({ ...previous, recentSurahs: [surah.number, ...previous.recentSurahs.filter((item) => item !== surah.number)].slice(0, 6) }));
   }, [surah, setPrefs]);
   const toggleFavorite = (ayah: Ayah) => {
@@ -195,19 +240,35 @@ function MushafReader() {
     setFavorites((previous) => previous.some((item) => item.key === key) ? previous.filter((item) => item.key !== key) : [...previous, { key, surahId: surah!.number, surahName: surah!.name, ayahNumber: ayah.numberInSurah, text: ayah.text }]);
   };
   const savePosition = (ayah: Ayah) => { setPrefs((previous) => ({ ...previous, lastReading: { surahId: surah!.number, ayah: ayah.numberInSurah } })); setActiveAyah(ayah.numberInSurah); };
+  const focusAyah = (ayahNumber: number) => {
+    const currentSurah = surah;
+    if (!currentSurah) return;
+    const target = currentSurah.ayahs.find((ayah) => ayah.numberInSurah === ayahNumber);
+    if (!target) return;
+    savePosition(target);
+    window.setTimeout(() => {
+      document.getElementById(`verse-${currentSurah.number}-${target.numberInSurah}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 0);
+  };
   if (isLoading) return <div className="page-wrap"><div className="skeleton" style={{ height: 110, marginBottom: 18 }} /><div className="surface"><div className="skeleton" style={{ height: 480 }} /></div></div>;
   if (isError || !surah) return <div className="page-wrap"><ErrorNotice retry={refetch} /></div>;
-  const currentIndex = surah.number - 1;
+  const currentIndex = Math.max(0, (activeAyah || 1) - 1);
+  const currentAyah = surah.ayahs[currentIndex];
   return <div className="page-wrap">
     <div className="reader-head">
-      <div className="reader-nav"><Link href={surah.number > 1 ? `/mushaf/${surah.number - 1}` : '/mushaf'} aria-label="السورة السابقة" title="السورة السابقة" className="icon-btn" data-testid="button-previous-surah"><ChevronRight size={19} /></Link><Link href={surah.number < 114 ? `/mushaf/${surah.number + 1}` : '/mushaf'} aria-label="السورة التالية" title="السورة التالية" className="icon-btn" data-testid="button-next-surah"><ChevronLeft size={19} /></Link></div>
+      <div className="reader-nav"><Link href="/mushaf" className="secondary-btn index-btn" data-testid="button-back-to-surahs"><BookOpen size={15} />فهرس السور</Link><div className="surah-nav-buttons"><Link href={surah.number > 1 ? `/mushaf/${surah.number - 1}` : '/mushaf'} aria-label="السورة السابقة" title="السورة السابقة" className="icon-btn" data-testid="button-previous-surah"><ChevronRight size={19} /></Link><Link href={surah.number < 114 ? `/mushaf/${surah.number + 1}` : '/mushaf'} aria-label="السورة التالية" title="السورة التالية" className="icon-btn" data-testid="button-next-surah"><ChevronLeft size={19} /></Link></div></div>
       <div className="reader-title"><h1>{surah.name}</h1><p>{surah.number} · {surah.numberOfAyahs} آية · {surah.revelationType === 'Meccan' ? 'مكية' : 'مدنية'}</p></div>
       <div className="reader-actions"><IconButton label="تصغير الخط" testId="button-font-decrease" onClick={() => setPrefs((p) => ({ ...p, fontSize: Math.max(1.5, +(p.fontSize - .15).toFixed(2)) }))}><span style={{ fontSize: 12 }}>أ</span></IconButton><IconButton label="تكبير الخط" testId="button-font-increase" onClick={() => setPrefs((p) => ({ ...p, fontSize: Math.min(3, +(p.fontSize + .15).toFixed(2)) }))}><span style={{ fontSize: 20 }}>أ</span></IconButton></div>
+    </div>
+    <div className="reader-verse-nav" aria-label="التنقل بين الآيات">
+      <button type="button" className="secondary-btn verse-nav-btn" disabled={currentIndex === 0} onClick={() => focusAyah(Math.max(1, currentIndex))} data-testid="button-previous-ayah"><ArrowRight size={15} />الآية السابقة</button>
+      <span>الآية {currentAyah?.numberInSurah || 1} من {surah.numberOfAyahs}</span>
+      <button type="button" className="secondary-btn verse-nav-btn" disabled={currentIndex === surah.ayahs.length - 1} onClick={() => focusAyah(Math.min(surah.numberOfAyahs, currentIndex + 2))} data-testid="button-next-ayah">الآية التالية<ArrowLeft size={15} /></button>
     </div>
     <article className={`surface verses-panel ${prefs.displayMode === 'cards' ? 'cards-mode' : ''}`} data-testid={`reader-surah-${surah.number}`}>
       {surah.ayahs.map((ayah) => {
         const saved = favorites.some((item) => item.key === `${surah.number}-${ayah.numberInSurah}`);
-        return <div key={ayah.number} className={`verse-row ${activeAyah === ayah.numberInSurah ? 'active' : ''}`} onClick={() => setActiveAyah(ayah.numberInSurah)} data-testid={`verse-${surah.number}-${ayah.numberInSurah}`}>
+        return <div key={ayah.number} id={`verse-${surah.number}-${ayah.numberInSurah}`} className={`verse-row ${activeAyah === ayah.numberInSurah ? 'active' : ''}`} onClick={() => savePosition(ayah)} data-testid={`verse-${surah.number}-${ayah.numberInSurah}`}>
           <p className="verse-text">{ayah.text}</p>
           <VerseActions surah={surah} ayah={ayah} saved={saved} onFavorite={() => toggleFavorite(ayah)} onSavePosition={() => savePosition(ayah)} />
         </div>;

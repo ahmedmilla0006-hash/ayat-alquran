@@ -193,10 +193,20 @@ button { cursor: pointer; }
 
 .reader-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 25px; }
 .reader-nav { display: flex; align-items: center; gap: 8px; }
+.index-btn { min-height: 42px; padding-inline: 12px; font-size: 11px; white-space: nowrap; }
+.surah-nav-buttons { display: flex; align-items: center; gap: 8px; }
 .reader-title { text-align: center; }
 .reader-title h1 { font-family: var(--app-font-serif); font-size: 34px; margin: 0; }
 .reader-title p { color: hsl(var(--muted-foreground)); margin: 4px 0 0; font-size: 12px; }
 .reader-actions { display: flex; gap: 8px; }
+.reader-verse-nav {
+  max-width: 850px; margin: 0 auto 12px; padding: 9px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  border: 1px solid hsl(var(--border)); border-radius: 15px;
+  background: hsl(var(--card)); color: hsl(var(--muted-foreground)); font-size: 11px;
+}
+.verse-nav-btn { min-height: 36px; padding-inline: 11px; font-size: 11px; }
+.verse-nav-btn:disabled { opacity: .42; cursor: not-allowed; transform: none; filter: none; }
 .bismillah { font-family: var(--app-font-serif); font-size: 30px; text-align: center; color: hsl(var(--primary)); padding: 25px 10px 20px; border-bottom: 1px solid hsl(var(--border)); }
 .verses-panel { max-width: 850px; margin: 0 auto; overflow: hidden; }
 .verse-row { padding: 26px clamp(16px, 5vw, 52px); border-bottom: 1px solid hsl(var(--border)); transition: background .2s ease; }
@@ -211,6 +221,7 @@ button { cursor: pointer; }
 .verse-tools { display: flex; gap: 4px; }
 .verse-tool { border: 0; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; color: hsl(var(--muted-foreground)); background: transparent; }
 .verse-tool:hover, .verse-tool.saved { color: hsl(var(--accent)); background: hsl(var(--accent) / .1); }
+.verse-feedback { direction: rtl; color: hsl(var(--primary)); font-size: 10px; margin-inline-start: auto; white-space: nowrap; }
 .reader-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 25px; }
 
 .search-results { display: grid; gap: 10px; margin-top: 20px; }
@@ -283,6 +294,13 @@ button { cursor: pointer; }
   .reader-head { align-items: center; }
   .reader-title h1 { font-size: 29px; }
   .reader-title p { font-size: 10px; }
+  .reader-nav { gap: 5px; }
+  .surah-nav-buttons { gap: 5px; }
+  .index-btn { min-height: 36px; padding-inline: 9px; }
+  .index-btn svg { display: none; }
+  .reader-verse-nav { margin-bottom: 10px; }
+  .verse-nav-btn { min-height: 34px; padding-inline: 8px; }
+  .verse-nav-btn svg { display: none; }
   .verse-text { font-size: calc(var(--reading-size) * .82); line-height: 2.25; text-align: right; }
   .bismillah { font-size: 25px; }
   .reader-actions .icon-btn { width: 36px; height: 36px; }
