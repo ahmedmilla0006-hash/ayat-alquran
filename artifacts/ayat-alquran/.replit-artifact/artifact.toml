@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "آيات القرآن"
+description = "تطبيق قرآن كريم عربي بالكامل بواجهة RTL، فهرس السور، قراءة الآيات، البحث، التلاوة، المفضلة، والإعدادات مع دعم PWA والوضع الليلي."
+version = "1.0.0"
+id = "artifacts/ayat-alquran"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22547
+
+[services.development]
+run = "pnpm --filter @workspace/ayat-alquran run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/ayat-alquran", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/ayat-alquran/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22547"
+BASE_PATH = "/"

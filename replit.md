@@ -1,6 +1,6 @@
-# [Project name]
+# آيات القرآن
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+تطبيق قرآن كريم عربي بالكامل، يساعد على القراءة والاستماع والبحث وحفظ الآيات مع تجربة RTL مريحة على الهاتف والويب.
 
 ## Run & Operate
 
@@ -22,23 +22,33 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/ayat-alquran/src/App.tsx` — التنقل وتجربة التطبيق وصفحات القرآن.
+- `artifacts/ayat-alquran/src/lib/quran.ts` — تكامل مصدر القرآن والصوت.
+- `artifacts/ayat-alquran/src/hooks/use-quran.ts` — جلب البيانات وحالات التحميل.
+- `artifacts/ayat-alquran/public/manifest.webmanifest` و`public/sw.js` — دعم PWA والتثبيت.
+- `artifacts/ayat-alquran/src/index.css` — الثيم العربي الفاتح والليلي.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- نص القرآن لا يُخزّن داخل الشيفرة؛ يُجلب بالنص العثماني من AlQuran.cloud.
+- المفضلة وموضع القراءة والإعدادات تُحفظ محليًا على جهاز المستخدم، دون حساب أو خادم في النسخة الأولى.
+- الصوت يستخدم روابط EveryAyah العامة مع اختيار القارئ وتتبع التقدم داخل المتصفح.
+- التطبيق frontend-first مع حالات واضحة لانقطاع الشبكة ومصدر بيانات ظاهر في الإعدادات.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+يتيح التطبيق فهرس السور وقراءة الآيات بتنسيقات متعددة، البحث الفعلي في القرآن، التلاوة مع التحكم والتكرار، المفضلة، متابعة القراءة، وإعدادات مريحة تشمل الوضع الليلي وحجم الخط. يدعم التثبيت كتطبيق PWA على Android.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- الواجهة عربية RTL بالكامل.
+- الهوية البصرية هادئة: أخضر إسلامي، كريمي، ولمسات ذهبية.
+- تجربة الهاتف وسهولة القراءة أولوية.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- لا تُضاف آيات ثابتة داخل الواجهة؛ أي نص قرآني يجب أن يأتي من مصدر البيانات الموثوق.
+- يجب الحفاظ على `BASE_PATH` و`PORT` المُمررين من workflow عند تشغيل Vite.
 
 ## Pointers
 
