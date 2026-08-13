@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { audioUrl, RECITERS, type Ayah, type Surah } from '@/lib/quran';
-import { useQuranSearch, useSurah, useSurahs } from '@/hooks/use-quran';
+import { audioUrl, RECITERS, type PageAyah, type Surah } from '@/lib/quran';
+import { useJuz, useQuranPage, useQuranSearch, useSurah, useSurahs, useTafsir } from '@/hooks/use-quran';
 import {
   ArrowLeft, ArrowRight, BookMarked, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp,
   Copy, Download, Headphones, Heart, Home as HomeIcon, Pause, Play, Search,
@@ -25,12 +25,13 @@ type Preferences = {
   displayMode: 'continuous' | 'cards';
   reciter: string;
   lastReading: { surahId: number; ayah: number } | null;
+  lastPage: number | null;
   recentSurahs: number[];
 };
 
 const defaultPrefs: Preferences = {
   theme: 'light', fontSize: 2.05, displayMode: 'continuous',
-  reciter: RECITERS[1].id, lastReading: null, recentSurahs: [],
+  reciter: RECITERS[1].id, lastReading: null, lastPage: null, recentSurahs: [],
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -72,10 +73,6 @@ function useAppState() {
   const state = useContext(AppContext);
   if (!state) throw new Error('App state is missing');
   return state;
-}
-
-function IconButton({ label, children, onClick, testId }: { label: string; children: ReactNode; onClick?: () => void; testId: string }) {
-  return <button type="button" aria-label={label} title={label} data-testid={testId} className="icon-btn" onClick={onClick}>{children}</button>;
 }
 
 const navItems = [
@@ -165,7 +162,7 @@ function Home() {
       </div> : <div className="surface empty-state" data-testid="empty-reading"><div className="empty-icon"><BookMarked size={22} /></div><div>لم تبدأ رحلتك بعد</div><small>اختر سورة لتظهر هنا آخر قراءة لك.</small></div>}
     </section>
     <section>
-      <div className="section-head"><div><div className="eyebrow">اختياراتك الأخيرة</div><h2 className="section-title">السور التي زرتها</h2></div><Link className="text-link" href="/mushaf" data-testid="link-all-surahs">كل السور <ChevronLeft size={13} style={{ verticalAlign: 'middle' }} /></Link></div>
+      <div className="section-head"><div><div className="eyebrow">اختياراتك الأخيرة</div><h2 className="section-title">السور التي زرتها</h2></div><Link className="text-link" href="/mushaf/index" data-testid="link-all-surahs">كل السور <ChevronLeft size={13} style={{ verticalAlign: 'middle' }} /></Link></div>
       {isLoading ? <div className="loading-grid">{[1, 2, 3].map((item) => <div className="skeleton loading-item" key={item} />)}</div> : isError ? <ErrorNotice retry={refetch} /> : recent.length ? <div className="recent-grid">{recent.slice(0, 3).map((surah) => <Link key={surah.number} href={`/mushaf/${surah.number}`} className="surface recent-card" data-testid={`card-recent-surah-${surah.number}`}><span className="surah-number">{surah.number}</span><span className="surah-title">{surah.name}</span><span className="surah-sub">{surah.numberOfAyahs} آية · {surah.revelationType === 'Meccan' ? 'مكية' : 'مدنية'}</span></Link>)}</div> : <div className="surface empty-state" data-testid="empty-recent"><div className="empty-icon"><Sparkles size={22} /></div><div>ستظهر السور هنا بعد أول زيارة</div></div>}
     </section>
   </div>;
@@ -186,96 +183,230 @@ function MushafIndex() {
   </div>;
 }
 
-function VerseActions({ surah, ayah, saved, onFavorite, onSavePosition }: { surah: Surah; ayah: Ayah; saved: boolean; onFavorite: () => void; onSavePosition: () => void }) {
+function MushafAyahMenu({
+  ayah,
+  saved,
+  playing,
+  onPlay,
+  onFavorite,
+  onCopy,
+  onShare,
+  onTafsir,
+}: {
+  ayah: PageAyah;
+  saved: boolean;
+  playing: boolean;
+  onPlay: () => void;
+  onFavorite: () => void;
+  onCopy: () => void;
+  onShare: () => void;
+  onTafsir: () => void;
+}) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const flash = (message: string) => {
     setFeedback(message);
     window.setTimeout(() => setFeedback(null), 1600);
   };
-  const copy = async () => {
-    try {
-      await copyText(ayah.text);
-      flash('تم نسخ الآية');
-    } catch {
-      flash('تعذر نسخ الآية');
-    }
-  };
-  const share = async () => {
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: `سورة ${surah.name} · الآية ${ayah.numberInSurah}`, text: ayah.text });
-        flash('تمت مشاركة الآية');
-      } else {
-        await copy();
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return;
-      flash('تعذرت مشاركة الآية');
-    }
-  };
-  return <div className="verse-meta"><span className="verse-badge">{ayah.numberInSurah}</span><div className="verse-tools">
-    <button type="button" className={`verse-tool ${saved ? 'saved' : ''}`} aria-label={saved ? 'حذف من المفضلة' : 'حفظ في المفضلة'} title={saved ? 'حذف من المفضلة' : 'حفظ في المفضلة'} onClick={onFavorite} data-testid={`button-favorite-ayah-${surah.number}-${ayah.numberInSurah}`}><Heart size={16} fill={saved ? 'currentColor' : 'none'} /></button>
-    <button type="button" className="verse-tool" aria-label="نسخ الآية" title="نسخ الآية" onClick={copy} data-testid={`button-copy-ayah-${surah.number}-${ayah.numberInSurah}`}><Copy size={15} /></button>
-    <button type="button" className="verse-tool" aria-label="مشاركة الآية" title="مشاركة الآية" onClick={share} data-testid={`button-share-ayah-${surah.number}-${ayah.numberInSurah}`}><Share2 size={15} /></button>
-    <button type="button" className="verse-tool" aria-label="حفظ موضع القراءة" title="حفظ موضع القراءة" onClick={onSavePosition} data-testid={`button-save-position-${surah.number}-${ayah.numberInSurah}`}><BookMarked size={15} /></button>
-  </div>{feedback && <span className="verse-feedback" role="status">{feedback}</span>}</div>;
+  return <div className="ayah-action-menu" role="toolbar" aria-label={`خيارات الآية ${ayah.numberInSurah}`} onClick={(event) => event.stopPropagation()}>
+    <button type="button" className="ayah-action" onClick={onPlay} data-testid={`button-play-ayah-${ayah.surah.number}-${ayah.numberInSurah}`}><span className="ayah-action-icon">{playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</span>{playing ? 'إيقاف التلاوة' : 'تشغيل التلاوة'}</button>
+    <button type="button" className={`ayah-action ${saved ? 'saved' : ''}`} onClick={onFavorite} data-testid={`button-favorite-ayah-${ayah.surah.number}-${ayah.numberInSurah}`}><Heart size={14} fill={saved ? 'currentColor' : 'none'} />{saved ? 'في المفضلة' : 'حفظ'}</button>
+    <button type="button" className="ayah-action" onClick={onCopy} data-testid={`button-copy-ayah-${ayah.surah.number}-${ayah.numberInSurah}`}><Copy size={14} />نسخ</button>
+    <button type="button" className="ayah-action" onClick={onShare} data-testid={`button-share-ayah-${ayah.surah.number}-${ayah.numberInSurah}`}><Share2 size={14} />مشاركة</button>
+    <button type="button" className="ayah-action" onClick={onTafsir} data-testid={`button-tafsir-ayah-${ayah.surah.number}-${ayah.numberInSurah}`}><BookOpen size={14} />التفسير</button>
+    {feedback && <span className="verse-feedback" role="status">{feedback}</span>}
+  </div>;
 }
 
 function MushafReader() {
   const params = useParams<{ surahId: string }>();
-  const id = Number(params.surahId);
-  const { data: surah, isLoading, isError, refetch } = useSurah(Number.isFinite(id) ? id : null);
+  const routeSurahId = params.surahId && params.surahId !== 'index' ? Number(params.surahId) : null;
   const { prefs, setPrefs, favorites, setFavorites } = useAppState();
-  const [activeAyah, setActiveAyah] = useState<number | null>(
-    prefs.lastReading?.surahId === id ? prefs.lastReading.ayah : null,
+  const [page, setPage] = useState(() => Math.min(604, Math.max(1, prefs.lastPage || 1)));
+  const [pageDraft, setPageDraft] = useState(String(page));
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [selectedSurah, setSelectedSurah] = useState(routeSurahId || prefs.lastReading?.surahId || 1);
+  const [selectedAyah, setSelectedAyah] = useState(routeSurahId === prefs.lastReading?.surahId ? (prefs.lastReading?.ayah || 1) : 1);
+  const [surahJumpId, setSurahJumpId] = useState<number | null>(routeSurahId);
+  const [juzJumpId, setJuzJumpId] = useState<number | null>(null);
+  const [pendingAyah, setPendingAyah] = useState<number | null>(
+    routeSurahId === prefs.lastReading?.surahId ? (prefs.lastReading?.ayah || 1) : null,
   );
+  const [tafsirNumber, setTafsirNumber] = useState<number | null>(null);
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const { data: pageData, isLoading, isError, refetch } = useQuranPage(page);
+  const { data: surahs, isLoading: surahsLoading } = useSurahs();
+  const { data: jumpSurah } = useSurah(surahJumpId);
+  const { data: jumpJuz } = useJuz(juzJumpId);
+  const { data: tafsir, isLoading: tafsirLoading } = useTafsir(tafsirNumber);
+
+  const goToPage = (nextPage: number) => {
+    const safePage = Math.min(604, Math.max(1, Math.round(nextPage)));
+    setPage(safePage);
+    setPageDraft(String(safePage));
+    setActiveKey(null);
+    setTafsirNumber(null);
+  };
+
   useEffect(() => {
-    if (!surah) return;
-    const savedAyah = prefs.lastReading?.surahId === surah.number ? prefs.lastReading.ayah : 1;
-    setActiveAyah(Math.min(savedAyah, surah.numberOfAyahs));
-    setPrefs((previous) => ({ ...previous, recentSurahs: [surah.number, ...previous.recentSurahs.filter((item) => item !== surah.number)].slice(0, 6) }));
-  }, [surah, setPrefs]);
-  const toggleFavorite = (ayah: Ayah) => {
-    const key = `${surah?.number}-${ayah.numberInSurah}`;
-    setFavorites((previous) => previous.some((item) => item.key === key) ? previous.filter((item) => item.key !== key) : [...previous, { key, surahId: surah!.number, surahName: surah!.name, ayahNumber: ayah.numberInSurah, text: ayah.text }]);
+    setPrefs((previous) => previous.lastPage === page ? previous : { ...previous, lastPage: page });
+    setPageDraft(String(page));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [page, setPrefs]);
+
+  useEffect(() => {
+    if (!jumpSurah?.ayahs[0]) return;
+    goToPage(jumpSurah.ayahs[0].page);
+    setPendingAyah(pendingAyah || null);
+    setSurahJumpId(null);
+  }, [jumpSurah]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!jumpJuz?.ayahs[0]) return;
+    goToPage(jumpJuz.ayahs[0].page);
+    setJuzJumpId(null);
+  }, [jumpJuz]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!pageData || pageData.number !== page || pendingAyah === null) return;
+    const target = pageData.ayahs.find((ayah) => ayah.surah.number === selectedSurah && ayah.numberInSurah === pendingAyah);
+    if (target) {
+      setActiveKey(`${target.surah.number}-${target.numberInSurah}`);
+      setPrefs((previous) => ({ ...previous, lastReading: { surahId: target.surah.number, ayah: target.numberInSurah }, lastPage: page }));
+    }
+    setPendingAyah(null);
+  }, [pageData, pendingAyah, selectedSurah, page, setPrefs]);
+
+  useEffect(() => {
+    if (!pageData) return;
+    const firstAyah = pageData.ayahs[0];
+    if (firstAyah) {
+      setPrefs((previous) => ({ ...previous, recentSurahs: [firstAyah.surah.number, ...previous.recentSurahs.filter((item) => item !== firstAyah.surah.number)].slice(0, 6) }));
+    }
+  }, [pageData, setPrefs]);
+
+  const toggleFavorite = (ayah: PageAyah) => {
+    const key = `${ayah.surah.number}-${ayah.numberInSurah}`;
+    setFavorites((previous) => previous.some((item) => item.key === key) ? previous.filter((item) => item.key !== key) : [...previous, { key, surahId: ayah.surah.number, surahName: ayah.surah.name, ayahNumber: ayah.numberInSurah, text: ayah.text }]);
   };
-  const savePosition = (ayah: Ayah) => { setPrefs((previous) => ({ ...previous, lastReading: { surahId: surah!.number, ayah: ayah.numberInSurah } })); setActiveAyah(ayah.numberInSurah); };
-  const focusAyah = (ayahNumber: number) => {
-    const currentSurah = surah;
-    if (!currentSurah) return;
-    const target = currentSurah.ayahs.find((ayah) => ayah.numberInSurah === ayahNumber);
-    if (!target) return;
-    savePosition(target);
-    window.setTimeout(() => {
-      document.getElementById(`verse-${currentSurah.number}-${target.numberInSurah}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 0);
+
+  const savePosition = (ayah: PageAyah) => {
+    setPrefs((previous) => ({ ...previous, lastReading: { surahId: ayah.surah.number, ayah: ayah.numberInSurah }, lastPage: page }));
+    setActiveKey(`${ayah.surah.number}-${ayah.numberInSurah}`);
   };
-  if (isLoading) return <div className="page-wrap"><div className="skeleton" style={{ height: 110, marginBottom: 18 }} /><div className="surface"><div className="skeleton" style={{ height: 480 }} /></div></div>;
-  if (isError || !surah) return <div className="page-wrap"><ErrorNotice retry={refetch} /></div>;
-  const currentIndex = Math.max(0, (activeAyah || 1) - 1);
-  const currentAyah = surah.ayahs[currentIndex];
+
+  const copyAyah = async (ayah: PageAyah) => {
+    try { await copyText(ayah.text); } catch { /* the inline menu remains available if clipboard permissions are denied */ }
+  };
+
+  const shareAyah = async (ayah: PageAyah) => {
+    try {
+      if (navigator.share) await navigator.share({ title: `سورة ${ayah.surah.name} · الآية ${ayah.numberInSurah}`, text: ayah.text });
+      else await copyText(ayah.text);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
+  };
+
+  const playAyah = (ayah: PageAyah) => {
+    const audio = audioRef.current;
+    const key = `${ayah.surah.number}-${ayah.numberInSurah}`;
+    if (!audio) return;
+    if (playingKey === key) {
+      audio.pause();
+      setPlayingKey(null);
+      return;
+    }
+    audio.src = audioUrl(prefs.reciter, ayah.surah.number, ayah.numberInSurah);
+    audio.load();
+    audio.play().then(() => setPlayingKey(key)).catch(() => setPlayingKey(null));
+  };
+
+  const submitPage = (event: FormEvent) => {
+    event.preventDefault();
+    const nextPage = Number(pageDraft);
+    if (Number.isFinite(nextPage)) goToPage(nextPage);
+  };
+  const submitSurah = (event: FormEvent) => {
+    event.preventDefault();
+    setPendingAyah(selectedAyah > 0 ? selectedAyah : null);
+    setSurahJumpId(selectedSurah);
+  };
+  const submitJuz = (event: FormEvent) => {
+    event.preventDefault();
+    const value = Number(new FormData(event.currentTarget as HTMLFormElement).get('juz'));
+    if (value >= 1 && value <= 30) setJuzJumpId(value);
+  };
+
+  if (isLoading) return <div className="page-wrap"><div className="skeleton" style={{ height: 96, marginBottom: 18 }} /><div className="mushaf-page skeleton" style={{ height: 620 }} /></div>;
+  if (isError || !pageData) return <div className="page-wrap"><ErrorNotice retry={refetch} /></div>;
+
+  const pageSections = pageData.ayahs.reduce<Array<{ surah: Surah; ayahs: PageAyah[] }>>((sections, ayah) => {
+    const current = sections[sections.length - 1];
+    if (current?.surah.number === ayah.surah.number) current.ayahs.push(ayah);
+    else sections.push({ surah: ayah.surah, ayahs: [ayah] });
+    return sections;
+  }, []);
+  const activeAyah = pageData.ayahs.find((ayah) => `${ayah.surah.number}-${ayah.numberInSurah}` === activeKey) || null;
+  const tafsirText = tafsirNumber && tafsir?.number === tafsirNumber ? tafsir.text : null;
+
   return <div className="page-wrap">
-    <div className="reader-head">
-      <div className="reader-nav"><Link href="/mushaf" className="secondary-btn index-btn" data-testid="button-back-to-surahs"><BookOpen size={15} />فهرس السور</Link><div className="surah-nav-buttons"><Link href={surah.number > 1 ? `/mushaf/${surah.number - 1}` : '/mushaf'} aria-label="السورة السابقة" title="السورة السابقة" className="icon-btn" data-testid="button-previous-surah"><ChevronRight size={19} /></Link><Link href={surah.number < 114 ? `/mushaf/${surah.number + 1}` : '/mushaf'} aria-label="السورة التالية" title="السورة التالية" className="icon-btn" data-testid="button-next-surah"><ChevronLeft size={19} /></Link></div></div>
-      <div className="reader-title"><h1>{surah.name}</h1><p>{surah.number} · {surah.numberOfAyahs} آية · {surah.revelationType === 'Meccan' ? 'مكية' : 'مدنية'}</p></div>
-      <div className="reader-actions"><IconButton label="تصغير الخط" testId="button-font-decrease" onClick={() => setPrefs((p) => ({ ...p, fontSize: Math.max(1.5, +(p.fontSize - .15).toFixed(2)) }))}><span style={{ fontSize: 12 }}>أ</span></IconButton><IconButton label="تكبير الخط" testId="button-font-increase" onClick={() => setPrefs((p) => ({ ...p, fontSize: Math.min(3, +(p.fontSize + .15).toFixed(2)) }))}><span style={{ fontSize: 20 }}>أ</span></IconButton></div>
+    <div className="mushaf-heading">
+      <div><div className="eyebrow">المصحف الشريف</div><h1 className="page-heading">صفحات تتلوها بهدوء.</h1><p className="page-lead">قراءة متتابعة بالرسم العثماني، من صفحة إلى صفحة.</p></div>
+      <Link href="/mushaf/index" className="secondary-btn index-btn" data-testid="button-back-to-surahs"><BookOpen size={15} />فهرس السور</Link>
     </div>
-    <div className="reader-verse-nav" aria-label="التنقل بين الآيات">
-      <button type="button" className="secondary-btn verse-nav-btn" disabled={currentIndex === 0} onClick={() => focusAyah(Math.max(1, currentIndex))} data-testid="button-previous-ayah"><ArrowRight size={15} />الآية السابقة</button>
-      <span>الآية {currentAyah?.numberInSurah || 1} من {surah.numberOfAyahs}</span>
-      <button type="button" className="secondary-btn verse-nav-btn" disabled={currentIndex === surah.ayahs.length - 1} onClick={() => focusAyah(Math.min(surah.numberOfAyahs, currentIndex + 2))} data-testid="button-next-ayah">الآية التالية<ArrowLeft size={15} /></button>
+    <div className="mushaf-jump-panel">
+      <form className="mushaf-jump-form page-jump-form" onSubmit={submitPage}>
+        <label htmlFor="mushaf-page">رقم الصفحة</label>
+        <input id="mushaf-page" inputMode="numeric" min="1" max="604" value={pageDraft} onChange={(event) => setPageDraft(event.target.value.replace(/\D/g, ''))} data-testid="input-mushaf-page" />
+        <button type="submit" className="secondary-btn" data-testid="button-jump-page">انتقال</button>
+      </form>
+      <form className="mushaf-jump-form" onSubmit={submitSurah}>
+        <label htmlFor="mushaf-surah">السورة</label>
+        <select id="mushaf-surah" value={selectedSurah} onChange={(event) => setSelectedSurah(Number(event.target.value))} disabled={surahsLoading} data-testid="select-mushaf-surah">
+          {(surahs || []).map((surahItem) => <option key={surahItem.number} value={surahItem.number}>{surahItem.number}. {surahItem.name}</option>)}
+        </select>
+        <input aria-label="رقم الآية" inputMode="numeric" min="1" value={selectedAyah} onChange={(event) => setSelectedAyah(Number(event.target.value) || 1)} data-testid="input-mushaf-ayah" />
+        <button type="submit" className="secondary-btn" data-testid="button-jump-surah-ayah">انتقال</button>
+      </form>
+      <form className="mushaf-jump-form" onSubmit={submitJuz}>
+        <label htmlFor="mushaf-juz">الجزء</label>
+        <select id="mushaf-juz" name="juz" defaultValue="" data-testid="select-mushaf-juz">
+          <option value="" disabled>اختر الجزء</option>
+          {Array.from({ length: 30 }, (_, index) => <option key={index + 1} value={index + 1}>الجزء {index + 1}</option>)}
+        </select>
+        <button type="submit" className="secondary-btn" data-testid="button-jump-juz">انتقال</button>
+      </form>
     </div>
-    <article className={`surface verses-panel ${prefs.displayMode === 'cards' ? 'cards-mode' : ''}`} data-testid={`reader-surah-${surah.number}`}>
-      {surah.ayahs.map((ayah) => {
-        const saved = favorites.some((item) => item.key === `${surah.number}-${ayah.numberInSurah}`);
-        return <div key={ayah.number} id={`verse-${surah.number}-${ayah.numberInSurah}`} className={`verse-row ${activeAyah === ayah.numberInSurah ? 'active' : ''}`} onClick={() => savePosition(ayah)} data-testid={`verse-${surah.number}-${ayah.numberInSurah}`}>
-          <p className="verse-text">{ayah.text}</p>
-          <VerseActions surah={surah} ayah={ayah} saved={saved} onFavorite={() => toggleFavorite(ayah)} onSavePosition={() => savePosition(ayah)} />
-        </div>;
-      })}
+    <div className="mushaf-page-turner" aria-label="تقليب صفحات المصحف">
+      <button type="button" className="secondary-btn" disabled={page <= 1} onClick={() => goToPage(page - 1)} data-testid="button-mushaf-previous-page"><ArrowRight size={16} />الصفحة السابقة</button>
+      <span>صفحة <strong>{page}</strong> من 604</span>
+      <button type="button" className="secondary-btn" disabled={page >= 604} onClick={() => goToPage(page + 1)} data-testid="button-mushaf-next-page">الصفحة التالية<ArrowLeft size={16} /></button>
+    </div>
+    <article className="mushaf-page" data-testid={`reader-page-${page}`}>
+      <header className="mushaf-page-header"><span>الجزء {pageData.ayahs[0]?.juz || '—'}</span><span className="mushaf-page-number">{page}</span><span>آيات القرآن</span></header>
+      {pageSections.map(({ surah: pageSurah, ayahs }) => <section className="mushaf-surah-block" key={pageSurah.number}>
+        <div className="mushaf-surah-heading"><span>سورة</span><h2>{pageSurah.name}</h2><span>{pageSurah.revelationType === 'Meccan' ? 'مكية' : 'مدنية'}</span></div>
+        <div className="mushaf-text" lang="ar">
+          {ayahs.map((ayah) => {
+            const key = `${ayah.surah.number}-${ayah.numberInSurah}`;
+            const selected = activeKey === key;
+            return <span key={ayah.number} id={`mushaf-ayah-${key}`} className={`mushaf-ayah ${selected ? 'selected' : ''}`} role="button" tabIndex={0} onClick={() => savePosition(ayah)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') savePosition(ayah); }} data-testid={`verse-${ayah.surah.number}-${ayah.numberInSurah}`}>
+              {ayah.text} <span className="ayah-marker" aria-label={`الآية ${ayah.numberInSurah}`}>{new Intl.NumberFormat('ar').format(ayah.numberInSurah)}</span>{' '}
+            </span>;
+          })}
+        </div>
+      </section>)}
+      {activeAyah && <MushafAyahMenu ayah={activeAyah} saved={favorites.some((item) => item.key === activeKey)} playing={playingKey === activeKey} onPlay={() => playAyah(activeAyah)} onFavorite={() => toggleFavorite(activeAyah)} onCopy={() => copyAyah(activeAyah)} onShare={() => shareAyah(activeAyah)} onTafsir={() => setTafsirNumber(activeAyah.number)} />}
+      {tafsirNumber && activeAyah?.number === tafsirNumber && <div className="mushaf-tafsir" role="status"><div className="mushaf-tafsir-head"><strong>التفسير الميسر</strong><button type="button" className="icon-btn" aria-label="إغلاق التفسير" title="إغلاق التفسير" onClick={() => setTafsirNumber(null)}><X size={15} /></button></div>{tafsirLoading ? <div className="skeleton tafsir-loading" /> : <p>{tafsirText || 'تعذر تحميل التفسير الآن.'}</p>}<small>المصدر: AlQuran.cloud</small></div>}
+      <div className="mushaf-page-footer"><span>نص عثماني من مصدر موثوق</span><span>{page}</span></div>
     </article>
-    <div className="reader-footer"><Link href={surah.number > 1 ? `/mushaf/${surah.number - 1}` : '/mushaf'} className="secondary-btn" data-testid="button-reader-previous"><ArrowRight size={16} />السورة السابقة</Link><Link href={surah.number < 114 ? `/mushaf/${surah.number + 1}` : '/mushaf'} className="primary-btn" data-testid="button-reader-next">السورة التالية<ArrowLeft size={16} /></Link></div>
-    <small style={{ display: 'block', textAlign: 'center', color: 'hsl(var(--muted-foreground))', marginTop: 20 }}>صفحة {surah.ayahs[0]?.page || currentIndex + 1} · احفظ موضعك من زر العلامة بجوار الآية</small>
+    <div className="mushaf-page-turner bottom" aria-label="تقليب صفحات المصحف">
+      <button type="button" className="secondary-btn" disabled={page <= 1} onClick={() => goToPage(page - 1)} data-testid="button-mushaf-previous-page-bottom"><ArrowRight size={16} />الصفحة السابقة</button>
+      <span>اضغط على آية لخياراتها</span>
+      <button type="button" className="secondary-btn" disabled={page >= 604} onClick={() => goToPage(page + 1)} data-testid="button-mushaf-next-page-bottom">الصفحة التالية<ArrowLeft size={16} /></button>
+    </div>
+    <audio ref={audioRef} onEnded={() => setPlayingKey(null)} onPause={() => setPlayingKey(null)} aria-label="تلاوة الآية" />
   </div>;
 }
 
@@ -353,7 +484,7 @@ function SettingsPage() {
       <section className="surface settings-card"><h2>المظهر والقراءة</h2>
         <div className="setting-row"><div><div className="setting-name">الوضع الليلي</div><div className="setting-description">ألوان مريحة للعين في المساء</div></div><button type="button" className={`switch ${prefs.theme === 'dark' ? 'on' : ''}`} onClick={() => save({ ...prefs, theme: prefs.theme === 'dark' ? 'light' : 'dark' })} aria-label="تبديل الوضع الليلي" data-testid="switch-dark-mode" /></div>
         <div className="setting-row"><div><div className="setting-name">حجم الخط</div><div className="setting-description">اضبطه كما تحب أثناء القراءة</div></div><div className="segmented"><button type="button" className="segment" onClick={() => save({ ...prefs, fontSize: Math.max(1.5, +(prefs.fontSize - .15).toFixed(2)) })} data-testid="button-settings-font-decrease">أصغر</button><button type="button" className="segment active" data-testid="text-current-font-size">{Math.round(prefs.fontSize * 10)}%</button><button type="button" className="segment" onClick={() => save({ ...prefs, fontSize: Math.min(3, +(prefs.fontSize + .15).toFixed(2)) })} data-testid="button-settings-font-increase">أكبر</button></div></div>
-        <div className="setting-row"><div><div className="setting-name">طريقة العرض</div><div className="setting-description">بطاقات منفصلة أو صفحة متصلة</div></div><div className="segmented"><button type="button" className={`segment ${prefs.displayMode === 'continuous' ? 'active' : ''}`} onClick={() => save({ ...prefs, displayMode: 'continuous' })} data-testid="button-display-continuous">متصل</button><button type="button" className={`segment ${prefs.displayMode === 'cards' ? 'active' : ''}`} onClick={() => save({ ...prefs, displayMode: 'cards' })} data-testid="button-display-cards">بطاقات</button></div></div>
+        <div className="setting-row"><div><div className="setting-name">طريقة العرض</div><div className="setting-description">صفحات متتابعة تشبه المصحف الورقي</div></div><span className="setting-fixed">صفحات</span></div>
       </section>
       <section className="surface settings-card"><h2>التلاوة</h2>
         <div className="setting-row" style={{ display: 'block', padding: '15px 0' }}><label className="field-label" htmlFor="default-reciter">القارئ الافتراضي</label><select id="default-reciter" className="select-field" value={prefs.reciter} onChange={(e) => save({ ...prefs, reciter: e.target.value })} data-testid="select-default-reciter">{RECITERS.map((reciter) => <option key={reciter.id} value={reciter.id}>{reciter.name}</option>)}</select></div>
@@ -369,7 +500,8 @@ function SettingsPage() {
 function AppRouter() {
   return <Shell><Switch>
     <Route path="/" component={Home} />
-    <Route path="/mushaf" component={MushafIndex} />
+    <Route path="/mushaf/index" component={MushafIndex} />
+    <Route path="/mushaf" component={MushafReader} />
     <Route path="/mushaf/:surahId" component={MushafReader} />
     <Route path="/search" component={SearchPage} />
     <Route path="/recitation" component={RecitationPage} />

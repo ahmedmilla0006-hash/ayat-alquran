@@ -1,21 +1,21 @@
 kind = "web"
-previewPath = "/"
-title = "آيات القرآن"
-description = "تطبيق قرآن كريم عربي بالكامل بواجهة RTL، فهرس السور، قراءة الآيات، البحث، التلاوة، المفضلة، والإعدادات مع دعم PWA والوضع الليلي."
+previewPath = "/ayat-alquran-backup"
+title = "آيات القرآن - نسخة احتياطية"
+description = "نسخة احتياطية من تطبيق آيات القرآن."
 version = "1.0.0"
 id = "artifacts/ayat-alquran"
 router = "path"
 
 [[services]]
 name = "web"
-paths = [ "/" ]
-localPort = 22547
+paths = [ "/ayat-alquran-backup" ]
+localPort = 22548
 
 [services.development]
-run = "pnpm --filter @workspace/ayat-alquran run dev"
+run = "pnpm --filter @workspace/ayat-alquran-backup run dev"
 
 [services.production]
-build = [ "pnpm", "--filter", "@workspace/ayat-alquran", "run", "build" ]
+build = [ "pnpm", "--filter", "@workspace/ayat-alquran-backup", "run", "build" ]
 serve = "static"
 publicDir = "artifacts/ayat-alquran/dist/public"
 
@@ -24,5 +24,5 @@ from = "/*"
 to = "/index.html"
 
 [services.env]
-PORT = "22547"
-BASE_PATH = "/"
+PORT = "22548"
+BASE_PATH = "/ayat-alquran-backup"

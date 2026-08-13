@@ -17,6 +17,11 @@ export type Ayah = {
 
 export type SurahDetail = Surah & { ayahs: Ayah[] };
 
+export type PageAyah = Ayah & { surah: Surah };
+export type QuranPage = { number: number; ayahs: PageAyah[] };
+export type JuzDetail = { number: number; ayahs: PageAyah[] };
+export type TafsirResult = { number: number; text: string };
+
 export type SearchMatch = {
   number: number;
   numberInSurah: number;
@@ -40,6 +45,18 @@ export function getSurahs() {
 
 export function getSurah(id: number) {
   return request<SurahDetail>(`/surah/${id}/quran-uthmani`);
+}
+
+export function getPage(page: number) {
+  return request<QuranPage>(`/page/${page}/quran-uthmani`);
+}
+
+export function getJuz(juz: number) {
+  return request<JuzDetail>(`/juz/${juz}/quran-uthmani`);
+}
+
+export function getTafsir(ayahNumber: number) {
+  return request<TafsirResult>(`/ayah/${ayahNumber}/ar.muyassar`);
 }
 
 export function searchQuran(keyword: string) {
