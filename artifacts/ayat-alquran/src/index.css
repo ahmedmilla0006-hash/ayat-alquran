@@ -55,13 +55,16 @@
 .dark .player-card {
   color: hsl(42 50% 98%);
 }
+.dark .hero-card .hero-title {
+  color: hsl(42 50% 98%) !important;
+}
 .dark .hero-card .hero-date,
 .dark .player-card .player-meta,
 .dark .player-card .player-ayah {
-  color: hsl(42 43% 92% / .78);
+  color: hsl(42 50% 96% / .9) !important;
 }
 .dark .hero-card .hero-copy {
-  color: hsl(42 50% 95% / .86);
+  color: hsl(42 50% 95% / .92) !important;
 }
 .dark .player-card .player-time {
   color: hsl(42 43% 92% / .72);

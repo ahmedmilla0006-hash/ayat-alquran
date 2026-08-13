@@ -48,7 +48,7 @@ export function searchQuran(keyword: string) {
 
 export const RECITERS = [
   { id: 'Abdul_Basit_Murattal_192kbps', name: 'عبد الباسط عبد الصمد', style: 'مرتل' },
-  { id: 'Mishary_Rashid_Alafasy_128kbps', name: 'مشاري راشد العفاسي', style: 'مرتل' },
+  { id: 'Alafasy_128kbps', name: 'مشاري راشد العفاسي', style: 'مرتل' },
   { id: 'MaherAlMuaiqly128kbps', name: 'ماهر المعيقلي', style: 'مرتل' },
   { id: 'Husary_128kbps', name: 'محمود خليل الحصري', style: 'مرتل' },
 ] as const;
